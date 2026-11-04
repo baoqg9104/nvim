@@ -1,0 +1,18 @@
+{
+  "registry": "github:mason-org/mason-registry@2026-11-03-itchy-bottom",
+  "packages": {
+    "debugpy": "1.8.22",
+    "delve": "v1.27.1",
+    "gofumpt": "v0.11.0",
+    "goimports": "v0.49.0",
+    "golangci-lint": "v2.13.2",
+    "gomodifytags": "v1.17.0",
+    "gopls": "v0.23.0",
+    "impl": "v1.5.0",
+    "lua-language-server": "3.19.1",
+    "pyright": "1.1.414",
+    "ruff": "0.16.9",
+    "shfmt": "v3.14.0",
+    "stylua": "v2.5.2"
+  }
+}

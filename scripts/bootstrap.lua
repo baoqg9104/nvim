@@ -1,0 +1,98 @@
+-- Installation only: no changes to the editor's normal startup configuration.
+local function main()
+  local phase = arg[1]
+  local root = vim.fn.getcwd()
+  local function read(path)
+    return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
+  end
+  local lock = read(root .. "/lazy-lock.json")
+  local tools = read(root .. "/tools-lock.json")
+  local plugins = vim.fn.stdpath("data") .. "/lazy/"
+  local function command(args)
+    local result = vim.system(args, { text = true }):wait(120000)
+    assert(result.code == 0, table.concat(args, " ") .. ": " .. (result.stderr or ""))
+    return vim.trim(result.stdout or "")
+  end
+  local function bootstrap(name, repo)
+    local path = plugins .. name
+    if not vim.uv.fs_stat(path) then
+      command({ "git", "clone", "--filter=blob:none", "https://github.com/" .. repo .. ".git", path })
+    end
+    local current = command({ "git", "-C", path, "rev-parse", "HEAD" })
+    if current ~= lock[name].commit then
+      assert(command({ "git", "-C", path, "status", "--porcelain" }) == "", "Local plugin changes: " .. path)
+      command({ "git", "-C", path, "fetch", "origin", lock[name].commit })
+      command({ "git", "-C", path, "checkout", "--detach", lock[name].commit })
+    end
+    vim.opt.rtp:prepend(path)
+  end
+  if phase == "tools" then
+    bootstrap("lazy.nvim", "folke/lazy.nvim")
+    bootstrap("mason.nvim", "mason-org/mason.nvim")
+    require("mason").setup({ registries = { tools.registry } })
+    local registry = require("mason-registry")
+    local refreshed, refresh_ok = false, false
+    registry.refresh(function(ok)
+      refreshed, refresh_ok = true, ok
+    end)
+    assert(vim.wait(180000, function() return refreshed end, 100), "Mason registry refresh timed out")
+    assert(refresh_ok, "Mason registry refresh failed")
+    for _, name in ipairs(vim.tbl_keys(tools.packages)) do
+      local version = tools.packages[name]
+      local package = registry.get_package(name)
+      if package:get_installed_version() ~= version then
+        print("Installing " .. name .. "@" .. version)
+        local done, installed = false, false
+        package:install({ version = version }, function(ok)
+          done, installed = true, ok
+        end)
+        assert(vim.wait(600000, function() return done end, 100), name .. " installation timed out")
+        assert(installed, name .. " installation failed; inspect :MasonLog")
+      end
+      assert(package:get_installed_version() == version, name .. " version mismatch")
+    end
+  elseif phase == "plugins" or phase == "verify" then
+    bootstrap("lazy.nvim", "folke/lazy.nvim")
+    -- Lazy's startup installer already uses lockfile=true for missing plugins.
+    dofile(root .. "/init.lua")
+    if phase == "plugins" then
+      require("lazy").restore({ wait = true, show = false })
+    end
+    for name, pin in pairs(lock) do
+      assert(command({ "git", "-C", plugins .. name, "rev-parse", "HEAD" }) == pin.commit, name .. " differs from lockfile")
+    end
+    assert(vim.deep_equal(read(root .. "/lazy-lock.json"), lock), "Plugin lockfile changed during restore")
+    if phase == "verify" then
+      require("lazy").load({ plugins = { "nvim-treesitter", "conform.nvim", "nvim-dap", "csvview.nvim", "markdown-preview.nvim", "leetcode.nvim" } })
+      local parsers = LazyVim.opts("nvim-treesitter").ensure_installed
+      assert(vim.wait(600000, function()
+        local installed = require("nvim-treesitter").get_installed("parsers")
+        for _, parser in ipairs(parsers) do
+          if not vim.tbl_contains(installed, parser) then return false end
+        end
+        return true
+      end, 200), "Tree-sitter parser installation failed or timed out; inspect :TSLog")
+      require("mason").setup({ registries = { tools.registry } })
+      for name, version in pairs(tools.packages) do
+        assert(require("mason-registry").get_package(name):get_installed_version() == version, name .. " version mismatch")
+      end
+      assert(vim.g.colors_name == "tokyonight-moon", "Theme failed to load")
+      -- fzf's Makefile produces libfzf.so on both platforms.
+      assert(vim.uv.fs_stat(plugins .. "telescope-fzf-native.nvim/build/libfzf.so"), "Telescope native build missing")
+      local os = vim.uv.os_uname().sysname == "Darwin" and "macos" or "linux"
+      local suffix = os == "macos" and vim.uv.os_uname().machine == "arm64" and "-arm64" or ""
+      assert(vim.fn.executable(plugins .. "markdown-preview.nvim/app/bin/markdown-preview-" .. os .. suffix) == 1, "Markdown preview helper missing")
+      dofile(root .. "/tests/go_interface_sort.lua")
+      dofile(root .. "/tests/go_import_groups.lua")
+      print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
+    end
+  else
+    error("Unknown bootstrap phase: " .. tostring(phase))
+  end
+end
+local ok, err = xpcall(main, debug.traceback)
+if not ok then
+  io.stderr:write(err .. "\n")
+  vim.cmd("cquit 1")
+end
+vim.cmd("qa!")
