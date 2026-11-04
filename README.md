@@ -37,6 +37,9 @@ Select a Nerd Font in your terminal for icons; this is a terminal preference.
 System packages: Neovim **0.12+**, Git/gh, ripgrep, fd, fzf, lazygit, Tree-sitter CLI
 **0.26.1+**, C/C++ build tools, Make/CMake, Go, Node/npm, Python/pip/venv,
 curl, tar/gzip, and unzip. Fedora also installs X11/Wayland clipboard tools.
+Fedora's base repositories omit lazygit, so setup builds upstream lazygit v0.65.0
+with Go when it is missing. Ensure `$HOME/.local/bin` is on your terminal's PATH
+(Fedora's default login profile includes it).
 A browser is needed for Markdown preview. LeetCode authentication is performed
 locally through the plugin; cookies and personal solutions are not included.
 

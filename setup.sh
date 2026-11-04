@@ -62,8 +62,14 @@ if [ "$skip_deps" -eq 0 ]; then
     xcode-select -p >/dev/null 2>&1 || { echo 'Run xcode-select --install, finish installation, then rerun.' >&2; exit 1; }
     brew install neovim git gh ripgrep fd fzf lazygit tree-sitter-cli go node python cmake make curl unzip shellcheck
   else
-    sudo dnf install -y neovim git gh ripgrep fd-find fzf lazygit tree-sitter-cli golang nodejs npm \
+    sudo dnf install -y neovim git gh ripgrep fd-find fzf tree-sitter-cli golang nodejs npm \
       python3 python3-pip gcc gcc-c++ make cmake curl tar gzip unzip xclip wl-clipboard shellcheck
+    # Lazygit is absent from Fedora's base repositories. Use its upstream Go module.
+    export PATH="$HOME/.local/bin:$PATH"
+    if ! command -v lazygit >/dev/null; then
+      mkdir -p "$HOME/.local/bin"
+      GOBIN="$HOME/.local/bin" go install github.com/jesseduffield/lazygit@v0.65.0
+    fi
   fi
 fi
 for tool in nvim git gh rg fd fzf lazygit tree-sitter go node npm python3 cc make curl tar unzip; do

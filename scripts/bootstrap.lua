@@ -6,6 +6,9 @@ local function main()
     return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
   end
   local lock = read(root .. "/lazy-lock.json")
+  local lock_file = assert(io.open(root .. "/lazy-lock.json", "rb"))
+  local lock_bytes = lock_file:read("*a")
+  lock_file:close()
   local tools = read(root .. "/tools-lock.json")
   local plugins = vim.fn.stdpath("data") .. "/lazy/"
   local function command(args)
@@ -62,6 +65,10 @@ local function main()
       assert(command({ "git", "-C", plugins .. name, "rev-parse", "HEAD" }) == pin.commit, name .. " differs from lockfile")
     end
     assert(vim.deep_equal(read(root .. "/lazy-lock.json"), lock), "Plugin lockfile changed during restore")
+    -- Lazy may reserialize an unchanged lockfile; preserve the committed bytes.
+    local output = assert(io.open(root .. "/lazy-lock.json", "wb"))
+    output:write(lock_bytes)
+    output:close()
     if phase == "verify" then
       require("lazy").load({ plugins = { "nvim-treesitter", "conform.nvim", "nvim-dap", "csvview.nvim", "markdown-preview.nvim", "leetcode.nvim" } })
       local parsers = LazyVim.opts("nvim-treesitter").ensure_installed
