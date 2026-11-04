@@ -32,6 +32,7 @@ local function main()
   if phase == "tools" then
     bootstrap("lazy.nvim", "folke/lazy.nvim")
     bootstrap("mason.nvim", "mason-org/mason.nvim")
+    bootstrap("nvim-treesitter", "nvim-treesitter/nvim-treesitter")
     require("mason").setup({ registries = { tools.registry } })
     local registry = require("mason-registry")
     local refreshed, refresh_ok = false, false
@@ -66,6 +67,18 @@ local function main()
     end
   elseif phase == "plugins" or phase == "verify" then
     bootstrap("lazy.nvim", "folke/lazy.nvim")
+    bootstrap("nvim-treesitter", "nvim-treesitter/nvim-treesitter")
+    -- Track parser tasks before LazyVim starts automatic installation/builds.
+    local treesitter = require("nvim-treesitter")
+    local parser_tasks = {}
+    for _, method in ipairs({ "install", "update" }) do
+      local original = treesitter[method]
+      treesitter[method] = function(...)
+        local task = original(...)
+        parser_tasks[#parser_tasks + 1] = task
+        return task
+      end
+    end
     vim.go.loadplugins = true -- -u NONE disables this; lazy.setup requires it.
     -- Preserve pins while Lazy discovers specs from not-yet-installed imports.
     require("lazy.manage.lock").update = function() end
@@ -120,9 +133,10 @@ local function main()
       end
       return missing
     end
-    if not vim.wait(90000, function()
-      return #missing_parsers() == 0
-    end, 200) then
+    for _, task in ipairs(parser_tasks) do
+      task:wait(600000)
+    end
+    if #missing_parsers() > 0 then
       -- Retry failed downloads/builds with less concurrency on smaller machines.
       require("nvim-treesitter").install(missing_parsers(), { max_jobs = 2, summary = true }):wait(600000)
     end
@@ -147,9 +161,12 @@ local function main()
       vim.fn.executable(plugins .. "markdown-preview.nvim/app/bin/markdown-preview-" .. os .. suffix) == 1,
       "Markdown preview helper missing"
     )
-    dofile(root .. "/tests/go_interface_sort.lua")
-    dofile(root .. "/tests/go_import_groups.lua")
-    print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
+    if phase == "verify" then
+      -- A fresh process sees parsers installed during the preceding phase.
+      dofile(root .. "/tests/go_interface_sort.lua")
+      dofile(root .. "/tests/go_import_groups.lua")
+      print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
+    end
   else
     error("Unknown bootstrap phase: " .. tostring(phase))
   end

@@ -129,7 +129,7 @@ else
 fi
 
 cd "$target"
-for phase in tools plugins; do
+for phase in tools plugins verify; do
   python3 - "$phase" <<'PY'
 import subprocess, sys
 try:
