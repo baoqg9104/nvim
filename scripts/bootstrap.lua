@@ -38,7 +38,12 @@ local function main()
     registry.refresh(function(ok)
       refreshed, refresh_ok = true, ok
     end)
-    assert(vim.wait(180000, function() return refreshed end, 100), "Mason registry refresh timed out")
+    assert(
+      vim.wait(180000, function()
+        return refreshed
+      end, 100),
+      "Mason registry refresh timed out"
+    )
     assert(refresh_ok, "Mason registry refresh failed")
     for _, name in ipairs(vim.tbl_keys(tools.packages)) do
       local version = tools.packages[name]
@@ -49,7 +54,12 @@ local function main()
         package:install({ version = version }, function(ok)
           done, installed = true, ok
         end)
-        assert(vim.wait(600000, function() return done end, 100), name .. " installation timed out")
+        assert(
+          vim.wait(600000, function()
+            return done
+          end, 100),
+          name .. " installation timed out"
+        )
         assert(installed, name .. " installation failed; inspect :MasonLog")
       end
       assert(package:get_installed_version() == version, name .. " version mismatch")
@@ -72,50 +82,81 @@ local function main()
       assert(notification.level ~= vim.log.levels.ERROR, notification.msg)
     end
     for name, pin in pairs(lock) do
-      assert(command({ "git", "-C", plugins .. name, "rev-parse", "HEAD" }) == pin.commit, name .. " differs from lockfile")
+      assert(
+        command({ "git", "-C", plugins .. name, "rev-parse", "HEAD" }) == pin.commit,
+        name .. " differs from lockfile"
+      )
     end
     assert(vim.deep_equal(read(root .. "/lazy-lock.json"), lock), "Plugin lockfile changed during restore")
     -- Lazy may reserialize an unchanged lockfile; preserve the committed bytes.
     local output = assert(io.open(root .. "/lazy-lock.json", "wb"))
     output:write(lock_bytes)
     output:close()
-    if phase == "verify" then
-      require("lazy").load({ plugins = { "nvim-treesitter", "conform.nvim", "nvim-dap", "csvview.nvim", "markdown-preview.nvim", "leetcode.nvim" } })
-      require("telescope").load_extension("fzf")
-      vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
-      assert(vim.fn.maparg("<F5>", "n") ~= "", "Debug keymaps missing")
-      assert(vim.fn.exists(":CsvViewToggle") == 2, "CSV commands missing")
-      vim.bo.filetype = "markdown" -- Preview commands are buffer-local.
-      assert(vim.fn.exists(":MarkdownPreviewToggle") == 2, "Markdown preview commands missing")
-      assert(vim.fn.exists(":Leet") == 2, "LeetCode command missing")
-      local parsers = LazyVim.opts("nvim-treesitter").ensure_installed
-      assert(vim.wait(600000, function()
-        local installed = require("nvim-treesitter").get_installed("parsers")
-        for _, parser in ipairs(parsers) do
-          if not vim.tbl_contains(installed, parser) then return false end
+    require("lazy").load({
+      plugins = {
+        "nvim-treesitter",
+        "conform.nvim",
+        "nvim-dap",
+        "csvview.nvim",
+        "markdown-preview.nvim",
+        "leetcode.nvim",
+      },
+    })
+    require("telescope").load_extension("fzf")
+    vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
+    assert(vim.fn.maparg("<F5>", "n") ~= "", "Debug keymaps missing")
+    assert(vim.fn.exists(":CsvViewToggle") == 2, "CSV commands missing")
+    vim.bo.filetype = "markdown" -- Preview commands are buffer-local.
+    assert(vim.fn.exists(":MarkdownPreviewToggle") == 2, "Markdown preview commands missing")
+    assert(vim.fn.exists(":Leet") == 2, "LeetCode command missing")
+    local parsers = LazyVim.opts("nvim-treesitter").ensure_installed
+    local function missing_parsers()
+      local installed = require("nvim-treesitter").get_installed("parsers")
+      local missing = {}
+      for _, parser in ipairs(parsers) do
+        if not vim.tbl_contains(installed, parser) then
+          missing[#missing + 1] = parser
         end
-        return true
-      end, 200), "Tree-sitter parser installation failed or timed out; inspect :TSLog")
-      require("mason").setup({ registries = { tools.registry } })
-      for name, version in pairs(tools.packages) do
-        assert(require("mason-registry").get_package(name):get_installed_version() == version, name .. " version mismatch")
       end
-      assert(vim.g.colors_name == "tokyonight-moon", "Theme failed to load")
-      -- fzf's Makefile produces libfzf.so on both platforms.
-      assert(vim.uv.fs_stat(plugins .. "telescope-fzf-native.nvim/build/libfzf.so"), "Telescope native build missing")
-      local os = vim.uv.os_uname().sysname == "Darwin" and "macos" or "linux"
-      local suffix = os == "macos" and vim.uv.os_uname().machine == "arm64" and "-arm64" or ""
-      assert(vim.fn.executable(plugins .. "markdown-preview.nvim/app/bin/markdown-preview-" .. os .. suffix) == 1, "Markdown preview helper missing")
-      dofile(root .. "/tests/go_interface_sort.lua")
-      dofile(root .. "/tests/go_import_groups.lua")
-      print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
+      return missing
     end
+    if not vim.wait(90000, function()
+      return #missing_parsers() == 0
+    end, 200) then
+      -- Retry failed downloads/builds with less concurrency on smaller machines.
+      require("nvim-treesitter").install(missing_parsers(), { max_jobs = 2, summary = true }):wait(600000)
+    end
+    local missing = missing_parsers()
+    if #missing > 0 then
+      require("nvim-treesitter.log").show()
+      error("Missing parsers: " .. table.concat(missing, ", ") .. "; inspect :TSLog")
+    end
+    require("mason").setup({ registries = { tools.registry } })
+    for name, version in pairs(tools.packages) do
+      assert(
+        require("mason-registry").get_package(name):get_installed_version() == version,
+        name .. " version mismatch"
+      )
+    end
+    assert(vim.g.colors_name == "tokyonight-moon", "Theme failed to load")
+    -- fzf's Makefile produces libfzf.so on both platforms.
+    assert(vim.uv.fs_stat(plugins .. "telescope-fzf-native.nvim/build/libfzf.so"), "Telescope native build missing")
+    local os = vim.uv.os_uname().sysname == "Darwin" and "macos" or "linux"
+    local suffix = os == "macos" and vim.uv.os_uname().machine == "arm64" and "-arm64" or ""
+    assert(
+      vim.fn.executable(plugins .. "markdown-preview.nvim/app/bin/markdown-preview-" .. os .. suffix) == 1,
+      "Markdown preview helper missing"
+    )
+    dofile(root .. "/tests/go_interface_sort.lua")
+    dofile(root .. "/tests/go_import_groups.lua")
+    print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
   else
     error("Unknown bootstrap phase: " .. tostring(phase))
   end
 end
 local ok, err = xpcall(main, debug.traceback)
 if not ok then
+  io.stderr:write(vim.api.nvim_exec2("messages", { output = true }).output .. "\n")
   io.stderr:write(err .. "\n")
   vim.cmd("cquit 1")
 end
