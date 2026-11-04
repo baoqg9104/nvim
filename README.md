@@ -86,6 +86,12 @@ plugin commits, tool versions, parser availability, native/preview builds, theme
 and both existing Go formatter test suites. Fresh restore testing must use empty
 HOME/XDG data directories so installed local tools/plugins cannot mask failures.
 
+Verified on 2026-11-04 with fresh Neovim directories on Intel macOS (Neovim
+0.12.5, existing system dependencies) and Fedora 45 x86_64 in Docker (Neovim
+0.12.6, dependencies installed by setup). ShellCheck, installer regression tests,
+plugin/tool pins, parser builds, command loading, and Go formatter tests pass.
+Desktop browser/clipboard behavior and interactive debug sessions remain manual checks.
+
 ## Navigation
 
 Snacks provides the file explorer: `<leader>e` opens the project root and `<leader>E`
