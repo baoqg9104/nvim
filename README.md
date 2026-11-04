@@ -43,7 +43,7 @@ with Go when it is missing. Ensure `$HOME/.local/bin` is on your terminal's PATH
 A browser is needed for Markdown preview. LeetCode authentication is performed
 locally through the plugin; cookies and personal solutions are not included.
 
-`lazy-lock.json` pins all 47 plugins, including lazy.nvim and LazyVim.
+`lazy-lock.json` pins all 46 plugins, including lazy.nvim and LazyVim.
 `tools-lock.json` pins the Mason registry snapshot and these installed tools:
 
 - Language servers: gopls, lua-language-server, pyright, ruff.

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run as your normal user; only DNF uses sudo.
+# Parse the entire installer first: updating its checkout can replace this file.
+main() {
 set -Eeuo pipefail
 
 repo=baoqg9104/nvim
@@ -10,7 +12,7 @@ while [ "$#" -gt 0 ]; do
     --skip-deps) skip_deps=1; shift ;;
     -h|--help)
       echo 'Usage: bash setup.sh [--repo OWNER/REPO] [--skip-deps]'
-      echo 'Installs into ${XDG_CONFIG_HOME:-$HOME/.config}/nvim. Requires gh authentication.'
+      echo "Installs into ${XDG_CONFIG_HOME:-$HOME/.config}/nvim. Requires gh authentication."
       exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -21,6 +23,7 @@ case "$(uname -s)" in
   Darwin) os=macos ;;
   Linux)
     [ -r /etc/os-release ] || { echo 'Missing /etc/os-release' >&2; exit 1; }
+    # shellcheck source=/dev/null
     . /etc/os-release
     [ "${ID:-}" = fedora ] || { echo 'Only Fedora Linux and macOS are supported.' >&2; exit 1; }
     os=fedora ;;
@@ -38,9 +41,11 @@ cleanup() {
   local rc=$?
   trap - EXIT
   if [ "$success" -eq 0 ]; then
+    if [ "$rc" -eq 0 ]; then rc=1; fi
     echo "Setup failed (exit $rc). Existing Neovim data and caches were retained." >&2
     if [ "$activated" -eq 1 ]; then
-      local failed="${target}.failed.$(date +%Y%m%d-%H%M%S).$$"
+      local failed
+      failed="${target}.failed.$(date +%Y%m%d-%H%M%S).$$"
       mv "$target" "$failed"
       echo "Incomplete installation retained at $failed" >&2
       if [ -n "$backup" ]; then
@@ -135,3 +140,5 @@ PY
 done
 success=1
 echo "Neovim setup complete: $target"
+}
+main "$@"

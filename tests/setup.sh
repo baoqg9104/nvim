@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(prefix='nvim setup tests ') as temp:
     base = pathlib.Path(temp)
     source = base / 'source'
     source.mkdir()
-    for name in ['init.lua', 'lazy-lock.json', 'tools-lock.json', 'scripts/bootstrap.lua']:
+    for name in ['init.lua', 'lazy-lock.json', 'tools-lock.json', 'scripts/bootstrap.lua', 'setup.sh']:
         dst = source / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, dst)
@@ -59,9 +59,10 @@ elif name == 'gh':
     run('idempotent rerun', home=home)
     assert not list(target.parent.glob('nvim.backup.*'))
     (source / 'update').write_text('upstream')
-    git('add', 'update')
+    (source / 'setup.sh').write_text('# Updated installer fixture\n'+(source / 'setup.sh').read_text())
+    git('add', 'update', 'setup.sh')
     git('-c', 'user.name=Installer Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'upstream update')
-    run('fast-forward update', home=home)
+    run('fast-forward self-update', home=home, script=target / 'setup.sh')
     assert (target / 'update').read_text() == 'upstream'
     (target / 'local change').write_text('preserve')
     run('dirty checkout refused', home=home, expected=1)
