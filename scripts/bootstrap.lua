@@ -64,6 +64,13 @@ local function main()
     if phase == "plugins" then
       require("lazy").restore({ wait = true, show = false })
     end
+    local config = require("lazy.core.config")
+    for name, plugin in pairs(config.plugins) do
+      assert(not require("lazy.core.plugin").has_errors(plugin), name .. " has installation errors; inspect :Lazy")
+    end
+    for _, notification in ipairs(config.spec.notifs) do
+      assert(notification.level ~= vim.log.levels.ERROR, notification.msg)
+    end
     for name, pin in pairs(lock) do
       assert(command({ "git", "-C", plugins .. name, "rev-parse", "HEAD" }) == pin.commit, name .. " differs from lockfile")
     end
@@ -74,6 +81,13 @@ local function main()
     output:close()
     if phase == "verify" then
       require("lazy").load({ plugins = { "nvim-treesitter", "conform.nvim", "nvim-dap", "csvview.nvim", "markdown-preview.nvim", "leetcode.nvim" } })
+      require("telescope").load_extension("fzf")
+      vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
+      assert(vim.fn.maparg("<F5>", "n") ~= "", "Debug keymaps missing")
+      assert(vim.fn.exists(":CsvViewToggle") == 2, "CSV commands missing")
+      vim.bo.filetype = "markdown" -- Preview commands are buffer-local.
+      assert(vim.fn.exists(":MarkdownPreviewToggle") == 2, "Markdown preview commands missing")
+      assert(vim.fn.exists(":Leet") == 2, "LeetCode command missing")
       local parsers = LazyVim.opts("nvim-treesitter").ensure_installed
       assert(vim.wait(600000, function()
         local installed = require("nvim-treesitter").get_installed("parsers")
