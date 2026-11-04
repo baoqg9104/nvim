@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='nvim setup tests ') as temp:
     log = base / 'commands.log'
     dispatch = mock / 'dispatch'
     dispatch.write_text('''#!/usr/bin/env python3
-import os, pathlib, subprocess, sys
+import os, pathlib, signal, subprocess, sys
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ['TEST_LOG'], 'a') as f: f.write(name+' '+repr(args)+'\\n')
@@ -36,6 +36,9 @@ elif name == 'tree-sitter': print('tree-sitter 0.27.0')
 elif name == 'gh':
     if args[:2] == ['auth', 'status'] and os.environ.get('FAIL_AUTH'): sys.exit(1)
     if args[:2] == ['repo', 'clone']:
+        if os.environ.get('INTERRUPT_CLONE'):
+            os.kill(os.getppid(), signal.SIGTERM)
+            sys.exit(0)
         if os.environ.get('FAIL_CLONE'): sys.exit(1)
         subprocess.run(['git', 'clone', os.environ['TEST_SOURCE'], args[3]], check=True)
         subprocess.run(['git', '-C', args[3], 'remote', 'set-url', 'origin', 'https://github.com/baoqg9104/nvim.git'], check=True)
@@ -97,6 +100,7 @@ elif name == 'gh':
     assert list(original4.parent.glob('nvim.failed.*'))
     run('authentication failure', expected=1, extra={'FAIL_AUTH':'1'})
     run('clone failure', expected=1, extra={'FAIL_CLONE':'1'})
+    run('interrupted clone cleanup', expected=1, extra={'INTERRUPT_CLONE':'1'})
     run('unsupported OS', expected=1, extra={'TEST_OS':'FreeBSD'})
     release = base / 'os-release'
     release.write_text('ID=fedora\n')

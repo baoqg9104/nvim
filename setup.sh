@@ -29,6 +29,7 @@ case "$(uname -s)" in
     os=fedora ;;
   *) echo 'Only Fedora Linux and macOS are supported.' >&2; exit 1 ;;
 esac
+if [ "$os" = fedora ]; then export PATH="$HOME/.local/bin:$PATH"; fi
 
 target=${XDG_CONFIG_HOME:-$HOME/.config}/nvim
 case "$target" in /*) ;; *) echo 'XDG_CONFIG_HOME must be absolute.' >&2; exit 1 ;; esac
@@ -70,7 +71,6 @@ if [ "$skip_deps" -eq 0 ]; then
     sudo dnf install -y neovim git gh ripgrep fd-find fzf tree-sitter-cli golang nodejs npm \
       python3 python3-pip gcc gcc-c++ make cmake curl tar gzip unzip xclip wl-clipboard
     # Lazygit is absent from Fedora's base repositories. Use its upstream Go module.
-    export PATH="$HOME/.local/bin:$PATH"
     if ! command -v lazygit >/dev/null; then
       mkdir -p "$HOME/.local/bin"
       GOBIN="$HOME/.local/bin" go install github.com/jesseduffield/lazygit@v0.65.0
