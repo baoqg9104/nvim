@@ -56,6 +56,9 @@ local function main()
     end
   elseif phase == "plugins" or phase == "verify" then
     bootstrap("lazy.nvim", "folke/lazy.nvim")
+    vim.go.loadplugins = true -- -u NONE disables this; lazy.setup requires it.
+    -- Preserve pins while Lazy discovers specs from not-yet-installed imports.
+    require("lazy.manage.lock").update = function() end
     -- Lazy's startup installer already uses lockfile=true for missing plugins.
     dofile(root .. "/init.lua")
     if phase == "plugins" then

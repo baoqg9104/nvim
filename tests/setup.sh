@@ -58,9 +58,23 @@ elif name == 'gh':
     home, target = run('fresh macOS')
     run('idempotent rerun', home=home)
     assert not list(target.parent.glob('nvim.backup.*'))
+    (source / 'update').write_text('upstream')
+    git('add', 'update')
+    git('-c', 'user.name=Installer Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'upstream update')
+    run('fast-forward update', home=home)
+    assert (target / 'update').read_text() == 'upstream'
     (target / 'local change').write_text('preserve')
     run('dirty checkout refused', home=home, expected=1)
     assert (target / 'local change').read_text() == 'preserve'
+    diverged_home, diverged = run('divergence fixture')
+    (diverged / 'local commit').write_text('preserve')
+    git('add', '.', cwd=diverged)
+    git('-c', 'user.name=Installer Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'local work', cwd=diverged)
+    (source / 'update').write_text('new upstream')
+    git('add', 'update')
+    git('-c', 'user.name=Installer Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'second upstream update')
+    run('divergent history refused', home=diverged_home, expected=1)
+    assert (diverged / 'local commit').read_text() == 'preserve'
     home2 = base / 'existing'
     original = home2 / 'config with spaces/nvim'
     original.mkdir(parents=True)
