@@ -21,12 +21,10 @@ end
 
 function M.sort(lines)
   local source = table.concat(lines, "\n") .. "\n"
-  local ok, parser = pcall(vim.treesitter.get_string_parser, source, "go")
-  if not ok then
-    return lines
-  end
-  local parsed, trees = pcall(parser.parse, parser)
-  if not parsed or not trees[1] or trees[1]:root():has_error() then
+  local parser = vim.treesitter.get_string_parser(source, "go")
+  local trees = parser:parse()
+  assert(trees and trees[1], "Go parser returned no syntax tree")
+  if trees[1]:root():has_error() then
     return lines
   end
 
@@ -123,12 +121,10 @@ function M.sort(lines)
   local result = render(trees[1]:root())
   -- Unusual inline comments can share a semicolon with a method. Never emit
   -- invalid syntax if moving such a comment would also move that separator.
-  local valid, result_parser = pcall(vim.treesitter.get_string_parser, result, "go")
-  if not valid then
-    return lines
-  end
-  local checked, result_trees = pcall(result_parser.parse, result_parser)
-  if not checked or not result_trees[1] or result_trees[1]:root():has_error() then
+  local result_parser = vim.treesitter.get_string_parser(result, "go")
+  local result_trees = result_parser:parse()
+  assert(result_trees and result_trees[1], "Go parser returned no syntax tree")
+  if result_trees[1]:root():has_error() then
     return lines
   end
   return vim.split(result:sub(1, -2), "\n", { plain = true })

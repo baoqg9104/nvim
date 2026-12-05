@@ -104,10 +104,8 @@ vim.treesitter.get_string_parser = function()
   error("parser unavailable")
 end
 local input = lines(cases[1].input)
-assert(vim.deep_equal(sorter.sort(input), input), "missing parser must leave input unchanged")
-local formatting = dofile("lua/plugins/formatting.lua")[1].opts
-formatting.formatters.normalize_go_import_groups.format(nil, nil, input, function(err, output)
-  assert(not err and vim.deep_equal(output, input), "import normalizer must tolerate a missing parser")
-end)
+local ok, err = pcall(sorter.sort, input)
+assert(not ok and tostring(err):find("parser unavailable", 1, true), "missing parser must report an error")
+assert(table.concat(input, "\n") == cases[1].input, "parser failure mutated input")
 vim.treesitter.get_string_parser = original
 print("Passed " .. #cases .. " sorting fixtures, idempotence, and missing-parser checks")

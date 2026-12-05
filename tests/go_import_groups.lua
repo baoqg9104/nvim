@@ -129,51 +129,16 @@ for _, failure in ipairs(failures) do
   local input = lines(cases[1].input)
   local original = vim.deepcopy(input)
   local ok, err = pcall(function()
-    assert(normalizer.normalize(input) == input, failure.name .. ": must return original input")
-    assert(through_callback(input) == input, failure.name .. ": callback must preserve input")
+    local normalized = pcall(normalizer.normalize, input)
+    assert(not normalized, failure.name .. ": must report failure")
+    local called = pcall(through_callback, input)
+    assert(not called, failure.name .. ": formatter must propagate failure")
     assert(vim.deep_equal(input, original), failure.name .. ": input mutated")
   end)
   vim.treesitter.get_string_parser, vim.treesitter.query.parse = get_parser, query
   assert(ok, err)
 end
 
--- Exercise the configured custom stages followed by the real formatter binaries.
-local goimports = vim.fn.exepath("goimports")
-local gofumpt = vim.fn.exepath("gofumpt")
-if gofumpt == "" then
-  local mason = vim.fn.stdpath("data") .. "/mason/bin/gofumpt"
-  gofumpt = vim.fn.executable(mason) == 1 and mason or ""
-end
-if goimports ~= "" and gofumpt ~= "" then
-  local function pipeline(source)
-    local current = lines(source)
-    for _, name in ipairs(formatting.formatters_by_ft.go) do
-      local formatter = formatting.formatters[name]
-      if formatter.format then
-        formatter.format(nil, nil, current, function(err, result)
-          assert(not err, vim.inspect(err))
-          current = result
-        end)
-      else
-        local command = name == "goimports" and { goimports, "-local", "example.com/project" }
-          or { gofumpt, "-modpath", "example.com/project" }
-        local result = vim.system(command, { stdin = table.concat(current, "\n") .. "\n", text = true }):wait()
-        assert(result.code == 0, result.stderr)
-        current = lines(result.stdout:sub(1, -2))
-      end
-    end
-    return table.concat(current, "\n")
-  end
-  local input =
-    'package p\nimport (\n "strings"\n\n "fmt"\n)\ntype Store interface { Delete(); Get(); Add() }\nfunc F() { fmt.Println(strings.TrimSpace(" x ")) }'
-  local output = pipeline(input)
-  assert(output:find("Add%(%)") < output:find("Get%(%)"), "CRUD ordering lost")
-  assert(output:find("Get%(%)") < output:find("Delete%(%)"), "CRUD ordering lost")
-  local tree = vim.treesitter.get_string_parser(output .. "\n", "go"):parse()[1]
-  assert(not tree:root():has_error(), "pipeline emitted invalid Go")
-  assert(pipeline(output) == output, "full pipeline is not idempotent")
-  print("Full formatter pipeline passed")
-else
-  print("Skipped full pipeline: goimports or gofumpt unavailable")
-end
+-- Exercise the actual Conform configuration, including context and failure handling.
+dofile("tests/go_format.lua")
 print("Passed " .. #cases .. " import fixtures, callback checks, and " .. #failures .. " failure cases")

@@ -1,14 +1,12 @@
 local M = {}
 
-local function normalize(lines)
+function M.normalize(lines)
   -- Conform omits the final newline, which Go's grammar requires.
   local source = table.concat(lines, "\n") .. "\n"
   local parser = vim.treesitter.get_string_parser(source, "go")
   local trees = parser:parse()
   local tree = trees and trees[1]
-  if not tree then
-    return lines
-  end
+  assert(tree, "Go parser returned no syntax tree")
   if tree:root():has_error() then
     return lines
   end
@@ -41,12 +39,6 @@ local function normalize(lines)
     end
   end
   return result
-end
-
-function M.normalize(lines)
-  -- Parser and query failures must leave the original input untouched.
-  local ok, result = pcall(normalize, lines)
-  return ok and result or lines
 end
 
 return M

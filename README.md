@@ -71,6 +71,11 @@ Review `git diff` before committing any editor-generated metadata.
 
 ## Troubleshooting and verification
 
+Open, saved files refresh automatically about once per second in Normal mode when
+changed externally, including by coding agents. Checks pause during Insert mode
+and command-line input. Buffers with unsaved edits are preserved and require manual
+reconciliation if the file also changes on disk.
+
 - Authentication errors: run `gh auth status` and `gh auth login`; never put a token in Git URLs.
 - Missing/old dependencies: update Homebrew or Fedora packages, then rerun setup.
   Older Fedora releases may require upgrading Fedora to meet the version checks.
@@ -107,13 +112,16 @@ Go formatting sorts interface methods by CRUD group, then alphabetically within 
 Prefixes are case-sensitive. Sorting runs through Conform on format and, when enabled, save.
 Method comments move with their signatures; embedded interfaces, type constraints, and standalone
 comments separated from the following method by a blank line mark sorting boundaries.
-Invalid source or an unavailable Go Tree-sitter parser skips sorting. If moving an unusual inline
+Invalid source skips sorting. If moving an unusual inline
 comment would break syntax, sorting leaves that file unchanged for that formatting pass.
 
 The next stage removes blank-line separators inside import declarations while preserving
 comments, including blank lines inside multiline comments. `goimports` then organizes
-imports with the current module grouped separately, and `gofumpt` applies stricter formatting.
-The import normalizer leaves input unchanged if parsing or query processing fails.
+imports with the current module grouped separately (excluding similarly named modules), and
+`gofumpt` applies stricter formatting from the buffer's directory so it uses the nearest module's Go version.
+The pipeline requires all four stages and the Go Tree-sitter parser/query dependencies. Missing
+dependencies, execution errors, and timeouts stop formatting with an error notification, without
+applying partial edits or using LSP fallback. Saving remains available after a formatting error.
 
 Run the formatting checks:
 
@@ -122,8 +130,10 @@ nvim --headless -u NONE -i NONE -l tests/go_interface_sort.lua
 nvim --headless -u NONE -i NONE -l tests/go_import_groups.lua
 ```
 
-The import checks also exercise the complete pipeline when `goimports` and `gofumpt`
-are available; otherwise that integration check is skipped.
+The import checks also run `tests/go_format.lua` against the actual Conform configuration,
+including module context, local-prefix matching, and fail-fast behavior. These checks require
+Conform, the Go Tree-sitter parser, `goimports`, and `gofumpt`; installed Mason binaries take
+precedence. Set `NVIM_LOG_FILE=/dev/null` when running headless checks to suppress Neovim logs.
 
 ## LeetCode
 
