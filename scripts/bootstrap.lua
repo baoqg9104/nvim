@@ -164,6 +164,8 @@ local function main()
     if phase == "verify" then
       -- A fresh process sees parsers installed during the preceding phase.
       dofile(root .. "/tests/go_interface_sort.lua")
+      dofile(root .. "/tests/go_implementation_sort.lua")
+      dofile(root .. "/tests/go_section_comments.lua")
       dofile(root .. "/tests/go_import_groups.lua")
       print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
     end

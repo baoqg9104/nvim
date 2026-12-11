@@ -15,6 +15,7 @@ local stages = pipeline.stages
 assert(
   vim.deep_equal(stages, {
     "sort_go_interface_methods",
+    "sort_go_implementations",
     "normalize_go_import_groups",
     "goimports",
     "gofumpt",
@@ -49,13 +50,13 @@ vim.lsp.get_clients = function()
   } }
 end
 
-local function format(source, filename)
+local function format(source, filename, range)
   notifications = {}
   vim.api.nvim_buf_set_name(buf, filename or root .. "/module/sub/input.go")
   local input = vim.split(source, "\n", { plain = true })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, input)
   local calls, failure = 0, nil
-  conform.format({ bufnr = buf }, function(err)
+  conform.format({ bufnr = buf, range = range }, function(err)
     calls, failure = calls + 1, err
   end)
   assert(calls == 1, "format callback must run exactly once")
@@ -132,7 +133,7 @@ local ok, failure = xpcall(function()
   vim.treesitter.query.parse = function()
     error("query unavailable")
   end
-  expect_failure(stages[2], "query unavailable")
+  expect_failure("normalize_go_import_groups", "query unavailable")
   vim.treesitter.query.parse = parse_query
 
   local goimports = conform.formatters.goimports
@@ -169,14 +170,58 @@ local ok, failure = xpcall(function()
   end
   local basic = 'package p\nimport (\n "strings"\n\n "fmt"\n)\n'
     .. "type Store interface { Delete(); Get(); Add() }\n"
-    .. 'func F() { fmt.Println(strings.TrimSpace(" x ")) }'
+    .. 'type store int\nfunc (s store) Delete() { fmt.Println(strings.TrimSpace(" x ")) }\n'
+    .. "func helper() {}\nfunc (s *store) Add() {}\nfunc DeleteRecord() {}\nfunc AddRecord() {}"
   local basic_err, formatted = format(basic)
   assert(not basic_err, basic_err)
   local tree = vim.treesitter.get_string_parser(formatted .. "\n", "go"):parse()[1]
   assert(not tree:root():has_error(), "pipeline emitted invalid Go")
   assert(not formatted:find('"fmt"\n\n\t"strings"', 1, true), "import groups were not normalized")
+  assert(formatted:find("func (s *store) Add", 1, true) < formatted:find("func (s store) Delete", 1, true))
+  assert(formatted:find("func AddRecord", 1, true) < formatted:find("func DeleteRecord", 1, true))
+  assert(formatted:find("func (s store) Delete", 1, true) < formatted:find("func helper", 1, true))
   local repeat_err, repeated = format(formatted)
   assert(not repeat_err and repeated == formatted, "full formatter pipeline is not idempotent")
+
+  local selection = [[package p
+
+func Delete()   {}
+
+func Update() {}
+
+func Get() {}
+
+func Add() {}]]
+  local range_err, selected = format(selection, nil, { start = { 3, 0 }, ["end"] = { 3, 18 } })
+  assert(not range_err, range_err)
+  assert(selected == selection:gsub("%)   {", ") {"), "range formatting changed declaration order or skipped spacing")
+
+  local plain_sections = "package p\n\ntype first int\n\ntype second int\n\nfunc helper() {}\n\nfunc New() {}"
+  local plain_err, plain = format(plain_sections, root .. "/module/sub/section_save.go")
+  assert(not plain_err and not plain:find("// ---", 1, true), "ordinary formatting inserted section headings")
+  local headings_hook = vim.api.nvim_create_autocmd("BufWritePre", {
+    buffer = buf,
+    callback = function()
+      conform.format({ bufnr = buf }, function(err)
+        assert(not err, err)
+      end)
+    end,
+  })
+  vim.cmd("silent write")
+  vim.api.nvim_del_autocmd(headings_hook)
+  local saved_lines = vim.fn.readfile(vim.api.nvim_buf_get_name(buf))
+  assert(table.concat(saved_lines, "\n") == plain, "format-on-save inserted section headings")
+
+  local sections = require("config.go_section_comments")
+  local with_headings = assert(sections.add(vim.split(plain_sections, "\n", { plain = true })))
+  assert(vim.tbl_contains(with_headings, "// Types"), "missing Types heading")
+  local headings_err, headed = format(table.concat(with_headings, "\n"))
+  assert(not headings_err, headings_err)
+  assert(
+    vim.deep_equal(vim.split(headed, "\n", { plain = true }), with_headings),
+    "formatting crossed section headings"
+  )
+
   local imports = [[package p
 import (
  _ "example.com/project"
@@ -213,6 +258,202 @@ type Store interface { Delete(); Get(); Add() }
   local ctx = { dirname = root .. "/outside" }
   assert(vim.deep_equal(opts.formatters.goimports.prepend_args(nil, ctx), {}), "outside file got local prefix")
   assert(vim.deep_equal(opts.formatters.gofumpt.prepend_args(nil, ctx), {}), "outside file got module override")
+
+  dofile("lua/config/autocmds.lua")
+  local signature = "func lookup(studentID string, recordID string, archived bool, note string) {}"
+  local grouped_signature = "func lookup(studentID, recordID string, archived bool, note string) {}"
+  local params = "package p\n\n" .. signature
+  local params_file = root .. "/module/sub/nested/params.go"
+  local params_err, ordinary = format(params, params_file)
+  assert(not params_err and ordinary == params, "ordinary Go formatting grouped the parameters")
+  vim.cmd.GoGroupParams()
+  local grouped = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  assert(table.concat(grouped, "\n") == "package p\n\n" .. grouped_signature, "command grouped parameters incorrectly")
+  local changedtick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoGroupParams()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == changedtick, "grouping the same buffer again changed it")
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "package p", "//gofumpt:diagnose" })
+  vim.cmd.GoGroupParams()
+  local diagnose = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  assert(diagnose:find("-lang=go1.21", 1, true) and diagnose:find("-modpath=example.com/nested", 1, true))
+
+  local invalid = { "package p", "func broken(" }
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, invalid)
+  notifications = {}
+  vim.cmd.GoGroupParams()
+  assert(vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, false), invalid), "failed command applied edits")
+  assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "missing command error notification")
+
+  local inline_close = "\t\tctx, record)"
+  local separate_close = "\t\tctx, record,\n\t)"
+  local call_fixture = table.concat({
+    "package p",
+    "",
+    "func run(ctx string, record string) {",
+    "\tsave(",
+    inline_close,
+    "}",
+    "",
+    "func save(ctx string, record string) {}",
+  }, "\n")
+  local balance_err, unbalanced = format(call_fixture, root .. "/module/sub/calls.go")
+  assert(not balance_err and unbalanced == call_fixture, "ordinary Go formatting balanced the call")
+  vim.cmd.GoBalanceCalls()
+  local balanced = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  local expected = call_fixture:gsub(vim.pesc(inline_close), separate_close)
+  assert(balanced == expected, "command did not balance the call independently of parameter grouping")
+  local balanced_tick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoBalanceCalls()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == balanced_tick, "balancing the same buffer again changed it")
+
+  local tagged_field = 'Name string `json:"name"  db:"name"`'
+  local long_comment = "// " .. string.rep("Keep the exact words of this comment. ", 4) .. "End."
+  local short_call =
+    "update(config.PrimaryAddress, config.SecondaryAddress, config.LookupTimeout, config.MaximumAttempts)"
+  local long_call =
+    "client := NewClient(config.APIBaseURL, config.AuthenticationToken, config.RequestTimeout, config.MaxRetries, config.UserAgent)"
+  local wrap_fixture = table.concat({
+    "package p",
+    "",
+    "type record struct {",
+    "\t" .. tagged_field,
+    "}",
+    "",
+    long_comment,
+    "func connect(config Config) {",
+    "\t" .. short_call,
+    "\t" .. long_call,
+    "\t_ = client",
+    "}",
+  }, "\n")
+  local wrap_file = root .. "/module/sub/wrap.go"
+  local wrap_err, unwrapped = format(wrap_fixture, wrap_file)
+  assert(not wrap_err, wrap_err)
+  assert(unwrapped:find(long_call, 1, true), "the normal Go pipeline wrapped the long call")
+  vim.cmd("let &l:undolevels = &l:undolevels")
+  notifications = {}
+  vim.cmd.GoWrapLines()
+  assert(#notifications == 0, vim.inspect(notifications))
+  local wrapped = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  assert(wrapped:find("client := NewClient(\n\t\tconfig.APIBaseURL,\n", 1, true), "long call was not wrapped")
+  assert(wrapped:find(short_call, 1, true), "call within the 120-column target was wrapped")
+  assert(wrapped:find(long_comment, 1, true), "long comment changed")
+  assert(wrapped:find(tagged_field, 1, true), "struct tags changed")
+  assert(vim.fn.filereadable(wrap_file) == 0, "wrapping wrote to disk")
+  local wrapped_tick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoWrapLines()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == wrapped_tick, "wrapping the same buffer again changed it")
+  vim.cmd("silent undo")
+  assert(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") == unwrapped, "one undo failed")
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, invalid)
+  notifications = {}
+  vim.cmd.GoWrapLines()
+  assert(vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, false), invalid), "failed wrap command applied edits")
+  assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "missing wrap error notification")
+  assert(notifications[1].message:find("expected", 1, true), "formatter syntax error was not reported")
+
+  local returns = "package p\n\nfunc defaults() (page, size int) {\n\tpage, size = 1, 20\n\treturn\n}"
+  local returns_err, ordinary_returns = format(returns, root .. "/module/sub/returns.go")
+  assert(not returns_err and ordinary_returns == returns, "ordinary Go formatting rewrote a bare return")
+  vim.cmd.GoExplicitReturns()
+  local explicit = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  assert(explicit == returns:gsub("\treturn\n", "\treturn page, size\n"), "named returns were not spelled out")
+  local explicit_tick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoExplicitReturns()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == explicit_tick, "explicit returns were not idempotent")
+
+  local style_source = [[package p
+
+// -----------------------------------------------------------------------------
+// Types
+
+// É describes a user
+type É struct {
+	Name string `validate:"required" json:"name"`
+	Email string `json:"email_address" validate:"required,email"`
+}]]
+  local style_file = root .. "/module/sub/style.go"
+  local style_err, original_style = format(style_source, style_file)
+  assert(not style_err, style_err)
+  local old_tag = '`validate:"required" json:"name"`'
+  assert(original_style:find(old_tag, 1, true), "ordinary Go formatting reordered tags")
+  assert(original_style:find("// É describes a user\n", 1, true), "ordinary Go formatting punctuated the comment")
+  vim.cmd("let &l:undolevels = &l:undolevels")
+  notifications = {}
+  vim.cmd.GoAlignTags()
+  assert(#notifications == 0, vim.inspect(notifications))
+  local aligned = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  local new_tag = '`json:"name"          validate:"required"`'
+  assert(aligned == original_style:gsub(vim.pesc(old_tag), new_tag), "tagalign changed text outside the expected tag")
+  local aligned_tick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoAlignTags()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == aligned_tick, "tag alignment was not idempotent")
+  vim.cmd("silent undo")
+  assert(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") == original_style, "one tag undo failed")
+
+  local doc_tick = vim.api.nvim_buf_get_changedtick(buf)
+  local win = vim.api.nvim_get_current_win()
+  vim.cmd.GoCheckDocComments()
+  local findings = vim.fn.getloclist(win)
+  assert(#findings == 1 and findings[1].bufnr == buf and findings[1].lnum == 6, vim.inspect(findings))
+  assert(findings[1].text:find("period", 1, true), "missing punctuation finding")
+  vim.api.nvim_set_current_win(win)
+  vim.cmd.GoCheckDocComments()
+  assert(vim.deep_equal(vim.fn.getloclist(win), findings), "repeat comment check changed the findings")
+  assert(vim.api.nvim_buf_get_changedtick(buf) == doc_tick, "doc-comment check edited the buffer")
+  assert(vim.fn.filereadable(style_file) == 0, "style command saved the Go buffer")
+  vim.api.nvim_win_call(win, function()
+    vim.cmd.lclose()
+  end)
+
+  local after_block = "/* Count is the number of users */"
+  local multiline_end = "// and ends with spaces  "
+  local unfixed = table.concat({
+    original_style,
+    "",
+    after_block,
+    "var Count int",
+    "",
+    "// Total has two lines",
+    multiline_end,
+    "var Total int",
+  }, "\n")
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(unfixed, "\n", { plain = true }))
+  vim.cmd("let &l:undolevels = &l:undolevels")
+  notifications = {}
+  vim.cmd.GoFixDocComments()
+  assert(#notifications == 0, vim.inspect(notifications))
+  local fixed = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  local fixed_expected = unfixed
+    :gsub("// É describes a user\n", "// É describes a user.\n")
+    :gsub(vim.pesc(after_block), "/* Count is the number of users. */")
+    :gsub(vim.pesc(multiline_end), "// and ends with spaces.  ")
+  assert(fixed == fixed_expected, "doc-comment fix changed more than punctuation or skipped a period")
+  local fixed_tick = vim.api.nvim_buf_get_changedtick(buf)
+  vim.cmd.GoFixDocComments()
+  assert(vim.api.nvim_buf_get_changedtick(buf) == fixed_tick, "doc-comment fixes were not idempotent")
+  vim.cmd("silent undo")
+  assert(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") == unfixed, "one comment undo failed")
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, invalid)
+  notifications = {}
+  vim.cmd.GoAlignTags()
+  assert(vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, false), invalid), "failed tag alignment applied edits")
+  assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "missing tag alignment error")
+
+  notifications = {}
+  vim.cmd.GoFixDocComments()
+  assert(vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, false), invalid), "failed comment fix applied edits")
+  assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "missing doc-comment fix error")
+
+  vim.bo[buf].filetype = "text"
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(params, "\n", { plain = true }))
+  notifications = {}
+  vim.cmd.GoGroupParams()
+  assert(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") == params, "command edited a non-Go buffer")
+  assert(#notifications == 1 and notifications[1].level == vim.log.levels.WARN, "missing non-Go buffer warning")
 end, debug.traceback)
 
 vim.notify = original_notify
@@ -221,4 +462,4 @@ vim.lsp.get_clients = original_clients
 vim.api.nvim_buf_delete(buf, { force = true })
 vim.fn.delete(root, "rf")
 assert(ok, failure)
-print("Passed Go pipeline context, prefix, order, atomicity, notification, save, and failure regressions")
+print("Passed Go pipeline and on-demand formatting command integration regressions")

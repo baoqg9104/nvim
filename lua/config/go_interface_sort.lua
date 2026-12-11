@@ -1,23 +1,5 @@
+local order = require("config.go_declaration_order")
 local M = {}
-
-local groups = {
-  { "Create", "Add" },
-  { "Get", "Find", "Fetch" },
-  { "List", "Search" },
-  { "Update", "Set" },
-  { "Delete", "Remove" },
-}
-
-local function rank(name)
-  for index, prefixes in ipairs(groups) do
-    for _, prefix in ipairs(prefixes) do
-      if name:sub(1, #prefix) == prefix then
-        return index
-      end
-    end
-  end
-  return #groups + 1
-end
 
 function M.sort(lines)
   local source = table.concat(lines, "\n") .. "\n"
@@ -46,16 +28,7 @@ function M.sort(lines)
       local run, pending = {}, {}
       local function flush()
         local sorted = vim.list_extend({}, run)
-        table.sort(sorted, function(a, b)
-          local ar, br = rank(a.name), rank(b.name)
-          if ar ~= br then
-            return ar < br
-          end
-          if a.name ~= b.name then
-            return a.name < b.name
-          end
-          return a.first < b.first
-        end)
+        table.sort(sorted, order.less)
         for index, item in ipairs(run) do
           edits[#edits + 1] = { first = item.first, last = item.last, text = sorted[index].text }
         end
