@@ -40,6 +40,7 @@ command description specifies otherwise.
 | `:LazyFormatInfo` | Show autoformat status and the active formatter. Look for `go_pipeline`. |
 | `:ConformInfo` | Inspect formatter availability and find the Conform log. |
 | `:GoSectionComments` | Add or refresh section headings in the current declaration order. |
+| `:Neogen func` or `<leader>cn` | Generate a one-line doc comment starter for a Go function or method. |
 | `:GoGroupParams` | Run `gofumpt` with its optional parameter-grouping rule. |
 | `:GoBalanceCalls` | Put the closing parenthesis of multiline calls on its own line when the opening parenthesis ends a line. |
 | `:GoExplicitReturns` | Spell out named return values with `gofumpt`. |
@@ -72,6 +73,20 @@ and value receivers share a group. Unexported helpers are sorted alphabetically.
 Standalone comments and intervening declarations can mark sorting boundaries.
 
 ### On-demand commands
+
+**`:Neogen func`** generates a one-line Go doc comment for the function or method
+under the cursor. Run it or press `<leader>cn`, then replace the placeholder
+after the declaration name with a sentence describing what it does or returns.
+
+```go
+// ReadConfig loads and decodes the configuration file at path.
+func ReadConfig(path string) (Config, error) {
+	// ...
+}
+```
+
+Use generation on undocumented declarations without attached compiler directives.
+Running it twice can insert a second comment.
 
 **`:GoSectionComments`** labels constants, sentinel errors, interfaces, types,
 constructors, exported functions, methods, unexported methods, and unexported
