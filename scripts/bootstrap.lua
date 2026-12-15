@@ -166,7 +166,7 @@ local function main()
       dofile(root .. "/tests/go_interface_sort.lua")
       dofile(root .. "/tests/go_implementation_sort.lua")
       dofile(root .. "/tests/go_section_comments.lua")
-      dofile(root .. "/tests/go_import_groups.lua")
+      dofile(root .. "/tests/go_format.lua")
       print("Restore verified: plugins, Mason tools, parsers, theme, builds, and Go formatting")
     end
   else

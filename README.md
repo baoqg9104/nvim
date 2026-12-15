@@ -41,21 +41,20 @@ command description specifies otherwise.
 | `:ConformInfo` | Inspect formatter availability and find the Conform log. |
 | `:GoSectionComments` | Add or refresh section headings in the current declaration order. |
 | `:Neogen func` or `<leader>cn` | Generate a one-line doc comment starter for a Go function or method. |
-| `:GoGroupParams` | Run `gofumpt` with its optional parameter-grouping rule. |
-| `:GoBalanceCalls` | Put the closing parenthesis of multiline calls on its own line when the opening parenthesis ends a line. |
-| `:GoExplicitReturns` | Spell out named return values with `gofumpt`. |
-| `:GoAlignTags` | Align struct tags and sort their keys alphabetically. |
-| `:GoCheckDocComments` | List declaration doc comments missing a final period. |
-| `:GoFixDocComments` | Add missing final periods to declaration doc comments. |
-| `:GoWrapLines` | Wrap long Go lines with `golines` using a 120-column target. |
+| `:GoLintConfig` | Open or create the project's GolangCI-Lint config and add a Makefile if needed. |
 
 ### Normal formatting
 
-The Conform pipeline sorts interface methods and function and method definitions,
-normalizes import groups, runs `goimports` with a separate group for imports from
-the current module, and runs `gofumpt` using the buffer's module context. Formatting
-a Visual selection skips declaration sorting. The pipeline applies its edits only
-when every stage succeeds. An error names the failing stage, and you can still save.
+Conform sorts interface methods and function and method definitions before
+running `golangci-lint fmt --stdin` with the current project's configuration.
+Formatting a Visual selection skips declaration sorting. The pipeline applies
+its edits only when every stage succeeds. Formatting errors still allow saving.
+
+Without a project config, Neovim applies declaration sorting only. A project
+config without formatter settings uses GolangCI-Lint's default formatter.
+GolangCI-Lint's stdin mode applies formatter settings to the buffer, with the
+exception of filename-based formatter exclusions. Use `golangci-lint fmt` on
+saved files to apply those exclusions.
 
 Exported functions and methods use the following case-sensitive prefix groups.
 Names are sorted alphabetically within each group, and other names come last.
@@ -73,6 +72,31 @@ and value receivers share a group. Unexported helpers are sorted alphabetically.
 Standalone comments and intervening declarations can mark sorting boundaries.
 
 ### On-demand commands
+
+**`:GoLintConfig`** opens the existing project configuration. When none exists,
+it writes and opens `.golangci.yml` at the nearest Go module root. The bundled
+profile comes from GoMaster and enables `goimports`, `gofumpt`, `golines`, and
+`swaggo`. The command fills in the module's import prefix and displays a
+validation command. It preserves existing configs and unsaved config edits.
+
+With a saved config, the command also creates a Makefile at the module root if
+there isn't one already. Run the targets from that root:
+
+| Target | What it does |
+| --- | --- |
+| `make lint` | Report lint findings across the module. |
+| `make lint-fix` | Apply available lint fixes and configured formatting. |
+| `make fmt` | Apply the configured formatters. |
+| `make fmt-check` | Preview formatting changes as a diff. |
+
+The Makefile uses the config opened by `:GoLintConfig`. It finds
+`golangci-lint` on PATH first, then checks Neovim's Mason installation. Set
+`GOLANGCI_LINT` to override the executable.
+
+GolangCI-Lint reads the same project configuration for Neovim diagnostics.
+To apply available lint fixes and configured formatters on disk, run
+`golangci-lint run --fix .` from the package directory or
+`golangci-lint run --fix ./...` from the module root.
 
 **`:Neogen func`** generates a one-line Go doc comment for the function or method
 under the cursor. Run it or press `<leader>cn`, then replace the placeholder
@@ -96,55 +120,6 @@ It preserves declaration order and doc comments. Run `:LazyFormat` first if
 adding headings to a file you want sorted. Existing headings act as boundaries
 for later formatting. Rerun `:GoSectionComments` to refresh generated headings,
 including those from older versions of the command.
-
-**`:GoGroupParams`** applies `gofumpt -extra=group_params` to the whole buffer.
-For example, `func lookup(studentID string, recordID string)` becomes
-`func lookup(studentID, recordID string)`. Ordinary formatting leaves this
-optional rule disabled.
-
-**`:GoBalanceCalls`** applies `gofumpt -extra=balance_calls` to the whole buffer.
-When a call ends its opening line with `(`, the rule puts `)` on its own line
-and adds the trailing comma if needed. Ordinary formatting leaves this optional
-rule disabled.
-
-**`:GoExplicitReturns`** applies `gofumpt -extra=clothe_returns`. In a function
-with named results such as `(page, size int)`, a bare `return` becomes
-`return page, size`.
-
-**`:GoAlignTags`** uses `tagalign` to align tags across fields and put keys in
-alphabetical order. For example, `validate:"required" json:"name"` becomes
-`json:"name" validate:"required"`, with spacing adjusted to align with nearby
-fields.
-
-**`:GoCheckDocComments`** checks the current buffer with `godot`. It reports
-comments such as `// NewClient creates a client` in the window's location list,
-where you can jump to the line and add a period. This command leaves the text
-as written.
-
-**`:GoFixDocComments`** adds the missing periods reported by `godot` in one
-undo step. For example, `// NewClient creates a client` becomes
-`// NewClient creates a client.` Section headings stay as written.
-
-**`:GoWrapLines`** uses the `golines` formatter from `golangci-lint`. For example,
-it can turn this long call
-
-```go
-client := NewClient(config.APIBaseURL, config.AuthenticationToken, config.RequestTimeout, config.MaxRetries, config.UserAgent)
-```
-
-into a multiline call.
-
-```go
-client := NewClient(
-	config.APIBaseURL,
-	config.AuthenticationToken,
-	config.RequestTimeout,
-	config.MaxRetries,
-	config.UserAgent,
-)
-```
-
-Run `:w` to save edits from the formatting commands.
 
 ## Editor features
 
@@ -203,13 +178,12 @@ bash tests/setup.sh
 nvim --headless -u NONE -i NONE -l tests/go_interface_sort.lua
 nvim --headless -u NONE -i NONE -l tests/go_implementation_sort.lua
 nvim --headless -u NONE -i NONE -l tests/go_section_comments.lua
-nvim --headless -u NONE -i NONE -l tests/go_import_groups.lua
+nvim --headless -u NONE -i NONE -l tests/go_format.lua
 ```
 
-The last command also runs the Conform and on-demand command integration tests.
-These Go checks use the installed Go Tree-sitter parser,
-Conform, `goimports`, `gofumpt`, and `golangci-lint`. Setup verifies plugins, tool
-versions, parsers, and required builds.
+The last command tests the Conform pipeline and project config setup. The Go
+checks use the installed Go Tree-sitter parser, Conform, and `golangci-lint`.
+Setup verifies plugins, tool versions, parsers, and required builds.
 A fresh restore check uses empty HOME and XDG directories to avoid reusing
 installed dependencies.
 

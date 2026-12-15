@@ -1,61 +1,38 @@
 local M = {}
 
-M.stages = {
-  "sort_go_interface_methods",
-  "sort_go_implementations",
-  "normalize_go_import_groups",
-  "goimports",
-  "gofumpt",
-}
-
--- A single Conform formatter keeps the transaction atomic. Conform's normal
--- formatter list skips unavailable stages and continues after execution errors.
+-- Apply both custom sorting and project formatting as one Conform edit.
 function M.format(self, ctx, lines, callback)
-  local conform = require("conform")
-  -- Conform can apply only one side of a declaration move when filtering a range diff.
-  local stages = ctx.range and vim.list_slice(M.stages, 3) or M.stages
-  local stage = "go_pipeline"
   local started = vim.uv.hrtime()
-  local function remaining()
-    return self.timeout_ms - (vim.uv.hrtime() - started) / 1e6
-  end
+  local stage = "declaration sorting"
   local ok, output = pcall(function()
-    for _, name in ipairs(stages) do
-      stage = name
-      local info = conform.get_formatter_info(name, ctx.buf)
-      assert(info.available, info.available_msg or "formatter unavailable")
-    end
-
-    -- Check dependencies before any transformation, even if a helper would
-    -- otherwise skip incomplete source before reaching its query.
-    stage = stages[1]
-    local parser = vim.treesitter.get_string_parser("package p\n", "go")
-    local trees = parser:parse()
-    assert(trees and trees[1], "Go parser returned no syntax tree")
-    stage = "normalize_go_import_groups"
-    vim.treesitter.query.parse("go", "(comment) @comment")
-
     local current = lines
-    for _, name in ipairs(stages) do
-      stage = name
-      local budget = remaining()
-      assert(budget > 0, "formatting timed out")
-      -- Recheck just before execution: format_lines silently skips unavailable
-      -- formatters, including a tool removed after the initial preflight.
-      local info = conform.get_formatter_info(name, ctx.buf)
-      assert(info.available, info.available_msg or "formatter unavailable")
-      local err, result = conform.format_lines({ name }, current, {
-        bufnr = ctx.buf,
-        timeout_ms = math.max(1, math.floor(budget)),
-        async = false,
-        quiet = true,
-      })
-      assert(not err, err and err.message)
-      assert(result, "formatter returned no output")
-      assert(remaining() > 0, "formatting timed out")
-      current = result
+    -- Sorting can move declarations outside the selected range.
+    if not ctx.range then
+      current = require("config.go_interface_sort").sort(current)
+      current = require("config.go_implementation_sort").sort(current)
     end
-    return current
+
+    stage = "golangci-lint"
+    local golangci = require("config.golangci_lint")
+    local config = golangci.project(ctx.dirname)
+    local source = table.concat(current, "\n") .. "\n"
+    if not config or not source:find("%S") then
+      return current
+    end
+
+    local binary = golangci.executable()
+    assert(binary ~= "", "golangci-lint was not found. Restore the pinned tools and try again.")
+    local remaining = self.timeout_ms - math.ceil((vim.uv.hrtime() - started) / 1e6)
+    assert(remaining > 0, "formatting timed out")
+    local result = vim
+      .system({ binary, "fmt", "--stdin", "--config", config }, { cwd = ctx.dirname, stdin = source, text = true })
+      :wait(remaining)
+    local stderr = vim.trim(result.stderr or "")
+    assert(result.code ~= 124, "formatting timed out")
+    assert(stderr == "", stderr)
+    assert(result.code == 0, "golangci-lint exited with code " .. result.code)
+    assert(result.stdout and result.stdout:find("%S"), "golangci-lint returned empty output")
+    return vim.split(result.stdout:gsub("\n$", ""), "\n", { plain = true })
   end)
 
   if not ok then

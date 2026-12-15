@@ -1,0 +1,18 @@
+GOLANGCI_LINT ?= $(shell command -v golangci-lint || { \
+	mason="$${XDG_DATA_HOME:-$$HOME/.local/share}/nvim/mason/bin/golangci-lint"; \
+	if [ -x "$$mason" ]; then printf '%s\n' "$$mason"; else printf '%s\n' golangci-lint; fi; \
+})
+
+.PHONY: lint lint-fix fmt fmt-check
+
+lint:
+	"$(GOLANGCI_LINT)" run --config __GOLANGCI_CONFIG__ ./...
+
+lint-fix:
+	"$(GOLANGCI_LINT)" run --config __GOLANGCI_CONFIG__ --fix ./...
+
+fmt:
+	"$(GOLANGCI_LINT)" fmt --config __GOLANGCI_CONFIG__ ./...
+
+fmt-check:
+	"$(GOLANGCI_LINT)" fmt --config __GOLANGCI_CONFIG__ --diff ./...

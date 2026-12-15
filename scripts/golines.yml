@@ -1,9 +1,0 @@
-version: "2"
-formatters:
-  enable: [golines]
-  settings:
-    golines:
-      max-len: 120
-      tab-len: 8
-      shorten-comments: false
-      reformat-tags: false

@@ -3,9 +3,7 @@
   "packages": {
     "debugpy": "1.8.22",
     "delve": "v1.27.1",
-    "gofumpt": "v0.11.0",
-    "goimports": "v0.49.0",
-    "golangci-lint": "v2.13.2",
+    "golangci-lint": "v2.15.0",
     "gomodifytags": "v1.17.0",
     "gopls": "v0.23.0",
     "impl": "v1.5.0",
