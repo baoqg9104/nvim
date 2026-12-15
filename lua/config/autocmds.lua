@@ -22,3 +22,13 @@ vim.api.nvim_create_user_command("XlsxToCsv", function(opts)
   end
   require("config.xlsx_to_csv").convert(opts.fargs[1], opts.fargs[2])
 end, { nargs = "+", complete = "file", desc = "Convert an Excel worksheet to CSV and open it" })
+
+vim.api.nvim_create_user_command("MasonPin", function(opts)
+  require("config.mason_pin").pin(opts.fargs)
+end, {
+  nargs = "*",
+  complete = function(prefix)
+    return require("config.mason_pin").complete(prefix)
+  end,
+  desc = "Pin installed Mason versions in tools-lock.json",
+})
