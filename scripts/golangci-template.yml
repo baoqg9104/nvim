@@ -142,6 +142,7 @@ formatters:
     # - gci      # import grouping/ordering — gofumpt already handles standard grouping
   settings:
     gofumpt:
+      module-path: "__GO_MODULE_PATH__"
       extra:
         group-params: true
         clothe-returns: true

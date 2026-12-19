@@ -105,15 +105,15 @@ function M.open_config()
   local target = loaded_buffer(config)
   local modified = target and vim.bo[target].modified
   if create and not modified then
-    local prefix
+    local module_path
     for _, line in ipairs(vim.fn.readfile(mod)) do
       local module = line:match("^%s*module%s+([^%s]+)")
       if module then
-        prefix = module:gsub('^"', ""):gsub('"$', "") .. "/"
+        module_path = module:gsub('^"', ""):gsub('"$', "")
         break
       end
     end
-    if not prefix then
+    if not module_path then
       vim.notify("The project's go.mod has no module path.", vim.log.levels.ERROR)
       return
     end
@@ -122,11 +122,12 @@ function M.open_config()
       vim.notify("Could not find the GolangCI-Lint starter template.", vim.log.levels.ERROR)
       return
     end
-    local quoted_prefix = vim.json.encode(prefix)
+    local replacements = {
+      ['"__GO_MODULE_PATH__"'] = vim.json.encode(module_path),
+      ['"__GO_MODULE_PREFIX__"'] = vim.json.encode(module_path .. "/"),
+    }
     local starter = vim.tbl_map(function(line)
-      return (line:gsub('"__GO_MODULE_PREFIX__"', function()
-        return quoted_prefix
-      end))
+      return (line:gsub('"__GO_MODULE_%u+__"', replacements))
     end, vim.fn.readfile(template))
     local written, err = write_new_file(config, table.concat(starter, "\n") .. "\n")
     if not written then

@@ -171,6 +171,7 @@ local ok, err = xpcall(function()
   local make_lines = vim.fn.readfile(makefile)
   local starter = vim.fn.readfile(created)
   assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), starter))
+  assert(vim.tbl_contains(starter, '      module-path: "example.com/standalone"'), vim.inspect(starter))
   assert(vim.tbl_contains(starter, '        - "example.com/standalone/"'), vim.inspect(starter))
   assert(not table.concat(starter, "\n"):find("extra-rules:", 1, true))
   lint_command("config", "verify", "--config", created)
@@ -192,6 +193,35 @@ local ok, err = xpcall(function()
   assert(not failure, failure)
   output = table.concat(formatted, "\n")
   assert(output:find("func Get(a, b int)", 1, true), output)
+
+  vim.fn.mkdir(root .. "/short", "p")
+  write("/short/go.mod", { 'module "short-app"', "go 1.23" })
+  vim.api.nvim_set_current_buf(buf)
+  vim.api.nvim_buf_set_name(buf, root .. "/short/input.go")
+  vim.cmd.GoLintConfig()
+  local short_config = root .. "/short/.golangci.yml"
+  local short = vim.fn.readfile(short_config)
+  assert(vim.tbl_contains(short, '      module-path: "short-app"'))
+  assert(vim.tbl_contains(short, '        - "short-app/"'))
+  lint_command("config", "verify", "--config", short_config)
+
+  local grouped = {
+    "package p",
+    "",
+    "import (",
+    '\t"fmt"',
+    "",
+    '\t"example.com/client"',
+    "",
+    '\t"short-app/config"',
+    '\trepo "short-app/repository"',
+    ")",
+    "",
+    "func run() { fmt.Println(client.Name, config.Name, repo.Name) }",
+  }
+  failure, formatted = format("/short", grouped)
+  assert(not failure, failure)
+  assert(vim.deep_equal(formatted, grouped), vim.inspect(formatted))
 
   vim.fn.mkdir(root .. "/write-failure", "p")
   write("/write-failure/go.mod", { "module example.com/write-failure", "go 1.23" })
