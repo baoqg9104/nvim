@@ -104,7 +104,7 @@ function M.open_config()
   config = config or vim.fs.joinpath(vim.fs.dirname(mod), ".golangci.yml")
   local target = loaded_buffer(config)
   local modified = target and vim.bo[target].modified
-  if create and not modified then
+  if create and mod and not modified then
     local module_path
     for _, line in ipairs(vim.fn.readfile(mod)) do
       local module = line:match("^%s*module%s+([^%s]+)")
@@ -140,7 +140,7 @@ function M.open_config()
     vim.api.nvim_set_current_buf(target)
   end
   if (create and not modified) or (not target and name ~= config) then
-    vim.api.nvim_cmd({ cmd = "edit", args = { config }, magic = { file = false } }, {})
+    vim.api.nvim_cmd({ cmd = "edit", args = { config }, magic = { file = false, bar = false } }, {})
   end
   if create and modified then
     vim.notify("The config has unsaved edits. Save it with :w to use it.", vim.log.levels.INFO)

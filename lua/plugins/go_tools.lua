@@ -1,3 +1,5 @@
+local config_path
+
 return {
   {
     "mason-org/mason.nvim",
@@ -21,7 +23,7 @@ return {
             end
             local linter = require("lint").linters.golangcilint
             linter.cwd = ctx.dirname
-            linter.config_path = config
+            config_path = config
             return true
           end,
           cmd = function()
@@ -30,7 +32,7 @@ return {
           args = {
             "run",
             function()
-              return "--config=" .. require("lint").linters.golangcilint.config_path
+              return "--config=" .. config_path
             end,
             "--output.json.path=stdout",
             "--output.text.path=",

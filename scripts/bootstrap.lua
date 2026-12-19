@@ -81,7 +81,8 @@ local function main()
     end
     vim.go.loadplugins = true -- -u NONE disables this; lazy.setup requires it.
     -- Preserve pins while Lazy discovers specs from not-yet-installed imports.
-    require("lazy.manage.lock").update = function() end
+    local function preserve_lockfile() end
+    require("lazy.manage.lock").update = preserve_lockfile
     -- Lazy's startup installer already uses lockfile=true for missing plugins.
     dofile(root .. "/init.lua")
     if phase == "plugins" then

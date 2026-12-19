@@ -51,9 +51,10 @@ local function enabled(command, ...)
 end
 
 local messages
-vim.notify = function(message)
+local function capture_notification(message)
   messages[#messages + 1] = message
 end
+vim.notify = capture_notification
 
 local function format(directory, lines, range)
   messages = {}
@@ -104,9 +105,10 @@ local ok, err = xpcall(function()
   assert(messages[1] and messages[1]:find("Go formatting failed", 1, true), vim.inspect(messages))
   write("/project/sub/.golangci.yaml", project_config)
 
-  golangci.executable = function()
+  local function missing_executable()
     return ""
   end
+  golangci.executable = missing_executable
   failure, formatted = format("/project/sub", input)
   assert(failure and failure:find("was not found", 1, true), tostring(failure))
   assert(vim.deep_equal(formatted, input))
@@ -228,9 +230,11 @@ local ok, err = xpcall(function()
   vim.api.nvim_set_current_buf(buf)
   vim.api.nvim_buf_set_name(buf, root .. "/write-failure/input.go")
   local original_write = vim.uv.fs_write
-  vim.uv.fs_write = function(file, contents, offset)
+  local function partial_write(file, contents, offset)
+    assert(type(contents) == "string")
     return original_write(file, contents:sub(1, 10), offset)
   end
+  vim.uv.fs_write = partial_write
   messages = {}
   local command_ok, command_error = pcall(vim.cmd.GoLintConfig)
   vim.uv.fs_write = original_write

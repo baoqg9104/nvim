@@ -366,7 +366,7 @@ for _, case in ipairs({
   { "func Work() {}", "package declaration" },
 }) do
   local result, err = sections.add(lines(case[1]))
-  assert(not result and err:find(case[2], 1, true), tostring(err))
+  assert(not result and err and err:find(case[2], 1, true), tostring(err))
 end
 
 local original_buf = vim.api.nvim_get_current_buf()

@@ -51,26 +51,35 @@ function M.convert(workbook, sheet)
   end
   command[#command + 1] = workbook
 
-  local started, spawn_error = pcall(vim.system, command, {}, vim.schedule_wrap(function(result)
-    if result.code ~= 0 then
-      local stderr = vim.trim(result.stderr or "")
-      notify_error(stderr ~= "" and stderr or "Converter exited with code " .. result.code)
-      return
-    end
+  local started, spawn_error = pcall(
+    vim.system,
+    command,
+    {},
+    vim.schedule_wrap(function(result)
+      if result.code ~= 0 then
+        local stderr = vim.trim(result.stderr or "")
+        notify_error(stderr ~= "" and stderr or "Converter exited with code " .. result.code)
+        return
+      end
 
-    local ok, write_error = write_csv(output, result.stdout or "")
-    if not ok then
-      notify_error("Could not create " .. output .. "\n" .. write_error)
-      return
-    end
+      local ok, write_error = write_csv(output, result.stdout or "")
+      if not ok then
+        notify_error("Could not create " .. output .. "\n" .. write_error)
+        return
+      end
 
-    local opened, open_error = pcall(vim.api.nvim_cmd, { cmd = "split", args = { output }, magic = { file = false } }, {})
-    if not opened then
-      notify_error("Saved " .. output .. " but could not open it. " .. open_error)
-      return
-    end
-    vim.cmd.CsvViewEnable()
-  end))
+      local opened, open_error = pcall(
+        vim.api.nvim_cmd,
+        { cmd = "split", args = { output }, magic = { file = false, bar = false } },
+        {}
+      )
+      if not opened then
+        notify_error("Saved " .. output .. " but could not open it. " .. open_error)
+        return
+      end
+      vim.cmd.CsvViewEnable()
+    end)
+  )
   if not started then
     notify_error(tostring(spawn_error))
   end

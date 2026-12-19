@@ -100,9 +100,10 @@ for _, case in ipairs(cases) do
 end
 
 local original = vim.treesitter.get_string_parser
-vim.treesitter.get_string_parser = function()
+local function unavailable_parser()
   error("parser unavailable")
 end
+vim.treesitter.get_string_parser = unavailable_parser
 local input = lines(cases[1].input)
 local ok, err = pcall(sorter.sort, input)
 assert(not ok and tostring(err):find("parser unavailable", 1, true), "missing parser must report an error")
