@@ -179,7 +179,9 @@ local ok, err = xpcall(function()
   lint_command("config", "verify", "--config", created)
   local linters = enabled("linters", "--config", created)
   assert(#linters == 48 and vim.tbl_contains(linters, "wsl_v5") and not vim.tbl_contains(linters, "funcorder"))
-  assert(vim.deep_equal(enabled("formatters", "--config", created), { "gofumpt", "goimports", "golines", "swaggo" }))
+  assert(
+    vim.deep_equal(enabled("formatters", "--config", created), { "gci", "gofumpt", "goimports", "golines", "swaggo" })
+  )
 
   vim.api.nvim_buf_set_lines(draft, -1, -1, false, { note })
   vim.api.nvim_set_current_buf(buf)
@@ -221,7 +223,25 @@ local ok, err = xpcall(function()
     "",
     "func run() { fmt.Println(client.Name, config.Name, repo.Name) }",
   }
-  failure, formatted = format("/short", grouped)
+  local misplaced = {
+    "package p",
+    "",
+    "import (",
+    '\t"fmt"',
+    "",
+    '\t"short-app/config"',
+    "",
+    '\t"example.com/client"',
+    "",
+    '\trepo "short-app/repository"',
+    ")",
+    "",
+    "func run() { fmt.Println(client.Name, config.Name, repo.Name) }",
+  }
+  failure, formatted = format("/short", misplaced)
+  assert(not failure, failure)
+  assert(vim.deep_equal(formatted, grouped), vim.inspect(formatted))
+  failure, formatted = format("/short", formatted)
   assert(not failure, failure)
   assert(vim.deep_equal(formatted, grouped), vim.inspect(formatted))
 

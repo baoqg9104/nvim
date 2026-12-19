@@ -139,8 +139,14 @@ formatters:
     - golines  # line wrapping — too opinionated, can break readability
     - swaggo   # swaggo comment formatting — only for swaggo users
     # - gofmt    # redundant: gofumpt already applies gofmt's rules
-    # - gci      # import grouping/ordering — gofumpt already handles standard grouping
+    - gci # regroup existing imports, including aliases
   settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - "__GO_MODULE_SECTION__"
+      custom-order: true
     gofumpt:
       module-path: "__GO_MODULE_PATH__"
       extra:

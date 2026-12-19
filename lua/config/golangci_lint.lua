@@ -123,6 +123,7 @@ function M.open_config()
       return
     end
     local replacements = {
+      ['"__GO_MODULE_SECTION__"'] = vim.json.encode("prefix(" .. module_path .. "/)"),
       ['"__GO_MODULE_PATH__"'] = vim.json.encode(module_path),
       ['"__GO_MODULE_PREFIX__"'] = vim.json.encode(module_path .. "/"),
     }
