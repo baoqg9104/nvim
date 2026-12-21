@@ -5,6 +5,7 @@
     "golangci-lint": "v2.15.0",
     "gomodifytags": "v1.17.0",
     "gopls": "v0.25.0",
+    "harper-ls": "v3.0.0",
     "impl": "v1.5.0",
     "lua-language-server": "3.19.2",
     "pyright": "1.1.414",

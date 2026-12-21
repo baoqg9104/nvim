@@ -7,6 +7,48 @@
 -- Or remove existing autocmds by their group name (which is prefixed with `lazyvim_` for the defaults)
 -- e.g. vim.api.nvim_del_augroup_by_name("lazyvim_wrap_spell")
 
+-- Spell is window-local. A split can inherit an already suppressed value.
+local harper_group = vim.api.nvim_create_augroup("harper_spelling", { clear = true })
+local function sync_spelling(win, leaving)
+  local buf = vim.api.nvim_win_get_buf(win)
+  local saved = vim.w[win].harper_spell
+  if saved and (leaving or saved.buf ~= buf or not vim.lsp.get_clients({ bufnr = buf, name = "harper_ls" })[1]) then
+    if saved.buf == buf then
+      vim.wo[win][0].spell = saved.spell
+    end
+    vim.w[win].harper_spell = nil
+  elseif not saved and not leaving and vim.lsp.get_clients({ bufnr = buf, name = "harper_ls" })[1] then
+    local spell = vim.wo[win].spell
+    for _, other in ipairs(vim.fn.win_findbuf(buf)) do
+      local source = vim.w[other].harper_spell
+      if source and source.buf == buf then
+        spell = source.spell
+        break
+      end
+    end
+    vim.w[win].harper_spell = { buf = buf, spell = spell }
+    vim.wo[win][0].spell = false
+  end
+end
+
+vim.api.nvim_create_autocmd({ "BufWinEnter", "BufWinLeave", "WinEnter" }, {
+  group = harper_group,
+  callback = function(event)
+    sync_spelling(vim.api.nvim_get_current_win(), event.event == "BufWinLeave")
+  end,
+})
+
+vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach", "WinNew" }, {
+  group = harper_group,
+  callback = function()
+    vim.schedule(function()
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        sync_spelling(win)
+      end
+    end)
+  end,
+})
+
 vim.api.nvim_create_user_command("GoSectionComments", function()
   require("config.go_section_comments").apply(vim.api.nvim_get_current_buf())
 end, { desc = "Add or refresh Go section comments" })
