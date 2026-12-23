@@ -12,8 +12,10 @@ local labels = {
 local handwritten = {
   ["// Constants"] = "Constants",
   ["// Errors"] = "Errors",
+  ["// Variables"] = "Variables",
   ["// Interfaces"] = "Interfaces",
   ["// Entry point"] = "Entry point",
+  ["// Initialization"] = "Initialization",
   ["// Unexported methods"] = "Unexported methods",
   ["// Private methods"] = "Unexported methods",
   ["// Private functions"] = "Unexported functions",
@@ -180,23 +182,26 @@ local function label_for(node, source, is_main_package, imports)
   end
   if kind == "var_declaration" then
     local variables = specs(node, "var_spec")
+    local all_errors, has_named = true, false
     for _, spec in ipairs(variables) do
-      if not is_error_spec(spec, source, imports) then
-        return
+      all_errors = all_errors and is_error_spec(spec, source, imports)
+      for _, name in ipairs(spec:field("name")) do
+        has_named = has_named or node_text(name, source) ~= "_"
       end
     end
-    if #variables > 0 then
-      return "Errors"
+    if has_named then
+      return all_errors and "Errors" or "Variables"
     end
     return
   end
-  if
-    is_main_package
-    and kind == "function_declaration"
-    and node:field("body")[1]
-    and node_text(node:field("name")[1], source) == "main"
-  then
-    return "Entry point"
+  if kind == "function_declaration" and node:field("body")[1] then
+    local name = node_text(node:field("name")[1], source)
+    if name == "init" then
+      return "Initialization"
+    end
+    if is_main_package and name == "main" then
+      return "Entry point"
+    end
   end
   local item = declarations.implementation(node, source, is_main_package)
   if item then

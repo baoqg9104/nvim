@@ -112,11 +112,14 @@ func ReadConfig(path string) (Config, error) {
 Use generation on undocumented declarations without attached compiler directives.
 Running it twice can insert a second comment.
 
-**`:GoSectionComments`** labels constants, sentinel errors, interfaces, types,
-constructors, the entry point (`main` in `package main`), exported functions,
+**`:GoSectionComments`** labels constants, sentinel errors, package-level variables,
+interfaces, types, constructors, initialization (`init`), the entry point
+(`main` in `package main`), exported functions,
 methods, unexported methods, and unexported functions. It groups adjacent
 declarations and adds a `Types` heading above each group of non-interface types,
 including single exported or unexported types.
+Blank-identifier declarations such as compile-time interface assertions stay
+with their surrounding declarations.
 It preserves declaration order and doc comments. Run `:LazyFormat` first if
 adding headings to a file you want sorted. Existing headings act as boundaries
 for later formatting. Rerun `:GoSectionComments` to refresh generated headings,

@@ -181,6 +181,9 @@ type lone int
 type First int
 type Second string
 
+// -----------------------------------------------------------------------------
+// Variables
+
 var boundary int
 
 // -----------------------------------------------------------------------------
@@ -265,6 +268,9 @@ var (
   ErrOther error = makeOtherError()
 )
 
+// -----------------------------------------------------------------------------
+// Variables
+
 var (
   ErrMixed = e.New("mixed block")
   counter = 1
@@ -277,6 +283,9 @@ var ErrNumber = 3
 
 // Request is a validated request.
 type Request struct{}
+
+// -----------------------------------------------------------------------------
+// Variables
 
 var boundary int
 
@@ -338,6 +347,70 @@ var ErrInvalid error
 ]],
   },
   {
+    name = "variables and initialization in ordinary packages",
+    input = [[package p
+
+type service struct{}
+var _ Interface = (*service)(nil)
+var (
+  _ Other = (*service)(nil)
+)
+
+// cache keeps shared state.
+var cache int
+var hits, misses int
+
+// init prepares shared state.
+func init() { cache = 1 }
+func init() { hits = 0 }
+
+func (s service) init() {}
+]],
+    expected = [[package p
+
+// -----------------------------------------------------------------------------
+// Types
+
+type service struct{}
+var _ Interface = (*service)(nil)
+var (
+  _ Other = (*service)(nil)
+)
+
+// -----------------------------------------------------------------------------
+// Variables
+
+// cache keeps shared state.
+var cache int
+var hits, misses int
+
+// -----------------------------------------------------------------------------
+// Initialization
+
+// init prepares shared state.
+func init() { cache = 1 }
+func init() { hits = 0 }
+
+// -----------------------------------------------------------------------------
+// Unexported methods
+
+func (s service) init() {}
+]],
+  },
+  {
+    name = "handwritten variable and initialization headings",
+    input = [[package p
+
+// Variables
+
+var value int
+
+// Initialization
+
+func init() { value = 1 }
+]],
+  },
+  {
     name = "refresh stale markers and preserve other comments and directives",
     input = [[package main
 
@@ -370,6 +443,10 @@ func create() { _ = `
 // Entry point
 
 func main() {}
+
+// -----------------------------------------------------------------------------
+// Initialization
+
 func init() {}
 func external()
 
