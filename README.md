@@ -113,9 +113,10 @@ Use generation on undocumented declarations without attached compiler directives
 Running it twice can insert a second comment.
 
 **`:GoSectionComments`** labels constants, sentinel errors, interfaces, types,
-constructors, exported functions, methods, unexported methods, and unexported
-functions. It groups adjacent declarations and adds a `Types` heading above each
-group of non-interface types, including single exported or unexported types.
+constructors, the entry point (`main` in `package main`), exported functions,
+methods, unexported methods, and unexported functions. It groups adjacent
+declarations and adds a `Types` heading above each group of non-interface types,
+including single exported or unexported types.
 It preserves declaration order and doc comments. Run `:LazyFormat` first if
 adding headings to a file you want sorted. Existing headings act as boundaries
 for later formatting. Rerun `:GoSectionComments` to refresh generated headings,

@@ -13,6 +13,7 @@ local handwritten = {
   ["// Constants"] = "Constants",
   ["// Errors"] = "Errors",
   ["// Interfaces"] = "Interfaces",
+  ["// Entry point"] = "Entry point",
   ["// Unexported methods"] = "Unexported methods",
   ["// Private methods"] = "Unexported methods",
   ["// Private functions"] = "Unexported functions",
@@ -188,6 +189,14 @@ local function label_for(node, source, is_main_package, imports)
       return "Errors"
     end
     return
+  end
+  if
+    is_main_package
+    and kind == "function_declaration"
+    and node:field("body")[1]
+    and node_text(node:field("name")[1], source) == "main"
+  then
+    return "Entry point"
   end
   local item = declarations.implementation(node, source, is_main_package)
   if item then

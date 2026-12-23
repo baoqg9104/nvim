@@ -366,6 +366,9 @@ func create() { _ = `
 ]],
     expected = [[package main
 
+// -----------------------------------------------------------------------------
+// Entry point
+
 func main() {}
 func init() {}
 func external()
@@ -389,6 +392,66 @@ func create() { _ = `
 // Interfaces
 
 ` }
+]],
+  },
+  {
+    name = "entry point heading preserves documentation and groups helpers separately",
+    input = [[package main
+
+const limit = 1
+
+// main starts the program.
+func main() { run() }
+
+func run() {}
+]],
+    expected = [[package main
+
+// -----------------------------------------------------------------------------
+// Constants
+
+const limit = 1
+
+// -----------------------------------------------------------------------------
+// Entry point
+
+// main starts the program.
+func main() { run() }
+
+// -----------------------------------------------------------------------------
+// Unexported functions
+
+func run() {}
+]],
+  },
+  {
+    name = "handwritten entry point heading prevents duplicates",
+    input = [[package main
+
+// Entry point
+
+func main() {}
+]],
+  },
+  {
+    name = "ordinary main functions and methods retain their labels",
+    input = [[package p
+
+func main() {}
+
+func (s service) main() {}
+]],
+    expected = [[package p
+
+// -----------------------------------------------------------------------------
+// Unexported functions
+
+func main() {}
+
+// -----------------------------------------------------------------------------
+// Unexported methods
+
+func (s service) main() {}
 ]],
   },
   {
