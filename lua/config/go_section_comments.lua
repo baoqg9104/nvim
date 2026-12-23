@@ -79,9 +79,8 @@ local function is_interface(node)
   return false
 end
 
-local function type_group(node, source)
+local function type_group(node)
   local interfaces, types = 0, 0
-  local exported = false
   for spec in node:iter_children() do
     if spec:type() == "type_spec" or spec:type() == "type_alias" then
       local definition = spec:field("type")[1]
@@ -92,15 +91,14 @@ local function type_group(node, source)
         interfaces = interfaces + 1
       else
         types = types + 1
-        exported = exported or declarations.is_exported(node_text(spec:field("name")[1], source))
       end
     end
   end
   if types == 0 and interfaces > 0 then
-    return "Interfaces", interfaces
+    return "Interfaces"
   end
   if interfaces == 0 and types > 0 then
-    return "Types", types, exported
+    return "Types"
   end
 end
 
@@ -174,7 +172,7 @@ end
 local function label_for(node, source, is_main_package, imports)
   local kind = node:type()
   if kind == "type_declaration" then
-    return type_group(node, source)
+    return type_group(node)
   end
   if kind == "const_declaration" and #specs(node, "const_spec") > 0 then
     return "Constants"
@@ -213,7 +211,7 @@ end
 local function headings(lines, root, source)
   local insert = {}
   local imports = {}
-  local group, group_size, group_start, manual
+  local group, manual
   local leading, leading_end, leading_directive
   local previous_end = -1
   local seen_package, is_main_package = false, false
@@ -242,7 +240,7 @@ local function headings(lines, root, source)
         add_error_imports(imports, node, source)
       end
 
-      local label, count, exported_type
+      local label
       if
         seen_package
         and not leading_directive
@@ -250,17 +248,12 @@ local function headings(lines, root, source)
         and (not next_node or next_node:start() ~= end_row or next_node:type() == "comment")
         and (leading or lines[row + 1]:sub(1, col):match("^%s*$"))
       then
-        label, count, exported_type = label_for(node, source, is_main_package, imports)
+        label = label_for(node, source, is_main_package, imports)
       end
       if label ~= group then
-        group, group_size = label, 0
-        group_start = label and label ~= manual and (leading or row) + 1 or nil
-      end
-      if label and group_start then
-        group_size = group_size + (count or 1)
-        if label ~= "Types" or exported_type or group_size >= 2 then
-          insert[group_start] = label
-          group_start = nil
+        group = label
+        if label and label ~= manual then
+          insert[(leading or row) + 1] = label
         end
       end
       manual = nil

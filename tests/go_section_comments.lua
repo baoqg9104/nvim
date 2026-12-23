@@ -67,11 +67,19 @@ type (
   Runner interface { Run() }
   Closer = interface { Close() }
 )
+
+// -----------------------------------------------------------------------------
+// Types
+
 type first struct{}
 type (
   service struct{}
   Mixed interface { Use() }
 )
+
+// -----------------------------------------------------------------------------
+// Types
+
 type last struct{}
 var _ Task = (*service)(nil)
 
@@ -109,7 +117,7 @@ func anotherHelper() {}
 ]],
   },
   {
-    name = "count grouped types and remove stale headings above singletons",
+    name = "grouped types and generated singleton headings remain separate",
     input = [[package p
 
 type (
@@ -137,6 +145,9 @@ type (
 
 // Local implementation details.
 
+// -----------------------------------------------------------------------------
+// Types
+
 type service struct{}
 var _ Interface = (*service)(nil)
 ]],
@@ -160,6 +171,29 @@ type Input struct{}
 type OtherInput struct{}
 
 // A standalone comment divides the groups.
+
+type lone int
+]],
+    expected = [[package p
+
+// Types
+
+type First int
+type Second string
+
+var boundary int
+
+// -----------------------------------------------------------------------------
+// Input types
+
+// Input describes the request.
+type Input struct{}
+type OtherInput struct{}
+
+// A standalone comment divides the groups.
+
+// -----------------------------------------------------------------------------
+// Types
 
 type lone int
 ]],
@@ -246,8 +280,48 @@ type Request struct{}
 
 var boundary int
 
+// -----------------------------------------------------------------------------
+// Types
+
 type service struct{}
 var _ Service = (*service)(nil)
+]],
+  },
+  {
+    name = "generic singleton struct and singleton alias after interfaces",
+    input = [[package p
+
+type reader[T any] interface { Read() T }
+
+// record holds a value.
+type record[T any] struct { value T }
+
+func newRecord[T any]() record[T] { return record[T]{} }
+
+type alias = string
+]],
+    expected = [[package p
+
+// -----------------------------------------------------------------------------
+// Interfaces
+
+type reader[T any] interface { Read() T }
+
+// -----------------------------------------------------------------------------
+// Types
+
+// record holds a value.
+type record[T any] struct { value T }
+
+// -----------------------------------------------------------------------------
+// Constructors
+
+func newRecord[T any]() record[T] { return record[T]{} }
+
+// -----------------------------------------------------------------------------
+// Types
+
+type alias = string
 ]],
   },
   {
