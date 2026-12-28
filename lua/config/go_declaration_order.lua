@@ -1,8 +1,8 @@
 local M = {}
 
 local groups = {
-  { "Create", "Add" },
-  { "Get", "Find", "Fetch" },
+  { "Create", "Add", "Insert" },
+  { "Get", "Find", "Fetch", "Load", "Read" },
   { "List", "Search" },
   { "Update", "Set" },
   { "Delete", "Remove" },
@@ -11,7 +11,8 @@ local groups = {
 local function rank(name)
   for index, prefixes in ipairs(groups) do
     for _, prefix in ipairs(prefixes) do
-      if name:sub(1, #prefix) == prefix then
+      local next_char = name:sub(#prefix + 1, #prefix + 1)
+      if name:sub(1, #prefix) == prefix and (next_char == "" or next_char:match("[A-Z]")) then
         return index
       end
     end

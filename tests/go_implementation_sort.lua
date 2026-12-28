@@ -5,6 +5,49 @@ local sorter = require("config.go_implementation_sort")
 
 local cases = {
   {
+    name = "Expanded CRUD groups and identifier boundaries",
+    input = [[package p
+
+func UpsertUser() {}
+func Setup() {}
+func SaveUser() {}
+func Listen() {}
+func GetÉtat() {}
+func Get_user() {}
+func Get2FA() {}
+func Address() {}
+func DeleteUser() {}
+func SetUser() {}
+func ListUsers() {}
+func ReadUser() {}
+func LoadUser() {}
+func GetURL() {}
+func FetchUser() {}
+func InsertUser() {}
+func CreateUser() {}
+func Add() {}]],
+    expected = [[package p
+
+func Add() {}
+func CreateUser() {}
+func InsertUser() {}
+func FetchUser() {}
+func GetURL() {}
+func LoadUser() {}
+func ReadUser() {}
+func ListUsers() {}
+func SetUser() {}
+func DeleteUser() {}
+func Address() {}
+func Get2FA() {}
+func Get_user() {}
+func GetÉtat() {}
+func Listen() {}
+func SaveUser() {}
+func Setup() {}
+func UpsertUser() {}]],
+  },
+  {
     name = "CRUD order and complete function blocks",
     input = [[package p
 

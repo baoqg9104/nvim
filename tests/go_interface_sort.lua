@@ -7,6 +7,13 @@ end
 
 local cases = {
   {
+    name = "Expanded CRUD groups and identifier boundaries",
+    input = [[package p
+type Store interface { UpsertUser(); Setup(); SaveUser(); Listen(); GetÉtat(); Get_user(); Get2FA(); Address(); DeleteUser(); SetUser(); ListUsers(); ReadUser(); LoadUser(); GetURL(); FetchUser(); InsertUser(); CreateUser(); Add() }]],
+    expected = [[package p
+type Store interface { Add(); CreateUser(); InsertUser(); FetchUser(); GetURL(); LoadUser(); ReadUser(); ListUsers(); SetUser(); DeleteUser(); Address(); Get2FA(); Get_user(); GetÉtat(); Listen(); SaveUser(); Setup(); UpsertUser() }]],
+  },
+  {
     name = "CRUD groups, alphabetical ties, and unmatched methods",
     input = "package p\ntype Store interface { Zed(); Delete(); Set(); Search(); Find(); CreateZ(); Add(); CreateA(); Alpha() }",
     expected = "package p\ntype Store interface { Add(); CreateA(); CreateZ(); Find(); Search(); Set(); Delete(); Alpha(); Zed() }",
